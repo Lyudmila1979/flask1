@@ -1,100 +1,110 @@
-from typing import Any
+from pathlib import Path
 from flask import Flask, jsonify, request
-from random import choice
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import String, Integer
+
+BASE_DIR = Path(__file__).parent
 
 app = Flask(__name__)
+app.config['JSON_AS_ASCII'] = False
+app.config['SQLALCHEMY_DATABASE_URI'] = f"sqlite:///{BASE_DIR / 'main.db'}"
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-about_me = {
-    "name": "Людмила",
-    "surname": "Носкова",
-    "email": "Lyudmila0235689@yandex.ru"
-}
+class Base(DeclarativeBase):
+    pass
 
-quotes = [
-   {
-       "id": 3,
-       "author": "Rick Cook",
-       "text": "Программирование сегодня — это гонка разработчиков программ, стремящихся писать программы с большей и лучшей идиотоустойчивостью, и вселенной, которая пытается создать больше отборных идиотов. Пока вселенная побеждает."
-   },
-   {
-       "id": 5,
-       "author": "Waldi Ravens",
-       "text": "Программирование на С похоже на быстрые танцы на только что отполированном полу людей с острыми бритвами в руках."
-   },
-   {
-       "id": 6,
-       "author": "Mosher’s Law of Software Engineering",
-       "text": "Не волнуйтесь, если что-то не работает. Если бы всё работало, вас бы уволили."
-   },
-   {
-       "id": 8,
-       "author": "Yoggi Berra",
-       "text": "В теории, теория и практика неразделимы. На практике это не так."
-   },
+db = SQLAlchemy(model_class=Base)
+db.init_app(app)
 
-]
+# Модель цитаты 
+class QuoteModel(db.Model):
+    __tablename__ = 'quotes'
 
+    id: Mapped[int] = mapped_column(primary_key=True)
+    author: Mapped[str] = mapped_column(String(32))
+    text: Mapped[str] = mapped_column(String(255))
+    rating: Mapped[int] = mapped_column(Integer, default=1)
 
-@app.route("/")
-def hello_world():
-    return jsonify(data="Hello, World!"), 200
+    def __init__(self, author, text, rating=1):
+        self.author = author
+        self.text = text
+        self.rating = rating
 
-@app.route("/about")
-def about():
-    return jsonify(about_me), 200
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "author": self.author,
+            "text": self.text,
+            "rating": self.rating
+        }
 
-@app.route("/quotes")
+# GET 
+@app.route("/quotes/", methods=["GET"])
 def get_quotes():
-    return quotes
+    query = db.select(QuoteModel)
+    
+    author = request.args.get("author")
+    rating = request.args.get("rating")
+    
+    if author:
+        query = query.where(QuoteModel.author == author)
+    if rating:
+        query = query.where(QuoteModel.rating == int(rating))
+        
+    quotes = db.session.scalars(query).all()
+    return jsonify([q.to_dict() for q in quotes]), 200
 
-@app.route("/params/<value>")
-def param_example(value):
-    return jsonify(param=value)
-
-@app.route("/quotes/<int:quote_id>")
+# GET 
+@app.route("/quotes/<int:quote_id>", methods=["GET"])
 def get_quote(quote_id):
-    for quote in quotes:
-        if quote["id"] == quote_id:
-            return jsonify(quote), 200
-    return {"error": f"Quote with id={quote_id} not found"}, 404
+    quote = db.session.get(QuoteModel, quote_id)
+    if quote is None:
+        return jsonify({"error": f"Quote with id={quote_id} not found"}), 404
+    return jsonify(quote.to_dict()), 200
 
-@app.get("/quotes/count")
-def quotes_count():
-    return jsonify(count=len(quotes))
-
-@app.route("/quotes/random", methods=["GET"])
-def random_quote():
-    return jsonify(choice(quotes))
-
-@app.route("/quotes", methods=['POST'])
+# POST
+@app.route("/quotes/", methods=["POST"])
 def create_quote():
-    new_quote = request.json
-    last_quote = quotes[-1]
-    new_id = last_quote["id"] + 1
-    new_quote["id"] = new_id
-    quotes.append(new_quote)
-    return jsonify(new_quote), 201
+    data = request.json
+    new_quote = QuoteModel(
+        author=data["author"],
+        text=data["text"],
+        rating=data.get("rating", 1)
+    )
+    db.session.add(new_quote)
+    db.session.commit()
+    return jsonify(new_quote.to_dict()), 201
 
-@app.route("/quotes/<int:quote_id>", methods=["DELETE"])
-def delete_quote(quote_id):
-    for quote in quotes:
-        if quote["id"] == quote_id:
-            quotes.remove(quote)
-            return jsonify({"message": f"Quote with id={quote_id} has deleted"}), 200
-    return {"error": f"Quote with id={quote_id} not found"}, 404
-
-@app.route("/quotes/<int:quote_id>", methods=['PUT'])
+# PUT 
+@app.route("/quotes/<int:quote_id>", methods=["PUT"])
 def edit_quote(quote_id):
-    new_data = request.json
-    for quote in quotes:
-        if quote["id"] == quote_id:
-            if "author" in new_data:
-                quote["author"] = new_data["author"]
-            if "text" in new_data:
-                quote["text"] = new_data["text"]
-            return jsonify(quote), 200
-    return {"error": f"Quote with id={quote_id} not found"}, 404
+    quote = db.session.get(QuoteModel, quote_id)
+    if quote is None:
+        return jsonify({"error": f"Quote with id={quote_id} not found"}), 404
 
+    data = request.json
+    if "author" in data:
+        quote.author = data["author"]
+    if "text" in data:
+        quote.text = data["text"]
+    if "rating" in data:
+        quote.rating = data["rating"]
 
-if __name__=="__main__":
-    app.run(debug=True) 
+    db.session.commit()
+    return jsonify(quote.to_dict()), 200
+
+# DELETE 
+@app.route("/quotes/<int:quote_id>", methods=["DELETE"])
+
+def delete_quote(quote_id):
+    quote = db.session.get(QuoteModel, quote_id)
+    if quote is None:
+        return jsonify({"error": f"Quote with id={quote_id} not found"}), 404
+
+    db.session.delete(quote)
+    db.session.commit()
+    return jsonify({"message": f"Quote with id={quote_id} has deleted"}), 200
+
+if __name__ == "__main__":
+    app.run(debug=True)
