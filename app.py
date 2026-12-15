@@ -1,4 +1,6 @@
+from typing import Any
 from flask import Flask, jsonify
+from random import choice
 
 app = Flask(__name__)
 
@@ -54,6 +56,14 @@ def get_quote(quote_id):
         if quote["id"] == quote_id:
             return jsonify(quote), 200
     return {"error": f"Quote with id={quote_id} not found"}, 404
+
+@app.get("/quotes/count")
+def quotes_count():
+    return jsonify(count=len(quotes))
+
+@app.route("/quotes/random", methods=["GET"])
+def random_quote():
+    return jsonify(choice(quotes))
 
 if __name__=="__main__":
     app.run(debug=True) 
