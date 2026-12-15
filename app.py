@@ -83,5 +83,18 @@ def delete_quote(quote_id):
             return jsonify({"message": f"Quote with id={quote_id} has deleted"}), 200
     return {"error": f"Quote with id={quote_id} not found"}, 404
 
+@app.route("/quotes/<int:quote_id>", methods=['PUT'])
+def edit_quote(quote_id):
+    new_data = request.json
+    for quote in quotes:
+        if quote["id"] == quote_id:
+            if "author" in new_data:
+                quote["author"] = new_data["author"]
+            if "text" in new_data:
+                quote["text"] = new_data["text"]
+            return jsonify(quote), 200
+    return {"error": f"Quote with id={quote_id} not found"}, 404
+
+
 if __name__=="__main__":
     app.run(debug=True) 
