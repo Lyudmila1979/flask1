@@ -44,5 +44,16 @@ def about():
 def get_quotes():
     return quotes
 
+@app.route("/params/<value>")
+def param_example(value):
+    return jsonify(param=value)
+
+@app.route("/quotes/<int:quote_id>")
+def get_quote(quote_id):
+    for quote in quotes:
+        if quote["id"] == quote_id:
+            return jsonify(quote), 200
+    return {"error": f"Quote with id={quote_id} not found"}, 404
+
 if __name__=="__main__":
     app.run(debug=True) 
