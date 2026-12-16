@@ -3,7 +3,7 @@ from pathlib import Path
 from flask import Flask, jsonify, request
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, joinedload
 from sqlalchemy import String, Integer, Boolean, DateTime, ForeignKey, func
 
 BASE_DIR = Path(__file__).parent
@@ -161,7 +161,7 @@ def restore_author(author_id):
 # Получить все цитаты
 @app.route("/quotes", methods=["GET"])
 def get_quotes():
-    query = db.select(QuoteModel).join(AuthorModel).where(AuthorModel.is_deleted == False)
+    query = db.select(QuoteModel).options(joinedload(QuoteModel.author)).join(AuthorModel).where(AuthorModel.is_deleted == False)
     rating = request.args.get("rating")
     if rating:
         query = query.where(QuoteModel.rating == int(rating))
