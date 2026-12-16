@@ -1,3 +1,4 @@
+from flask_migrate import Migrate
 from pathlib import Path
 from flask import Flask, jsonify, request
 from flask_sqlalchemy import SQLAlchemy
@@ -16,6 +17,8 @@ class Base(DeclarativeBase):
 
 db = SQLAlchemy(model_class=Base)
 db.init_app(app)
+migrate = Migrate(app, db)
+
 
 # Модель цитаты 
 class QuoteModel(db.Model):
